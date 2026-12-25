@@ -1,0 +1,26 @@
+# mimalloc: give free memory back after 1 ms and not after 10 (100 for whole arenas).
+# Inside of the libc it reads no environment, so MIMALLOC_PURGE_DELAY does nothing there. Of 220 MiB just freed 52 are kept
+# instead of 221; the price in the worst case we tried (6 threads that take and free 16 MiB in turns) is 0.31 s for 0.27.
+# By Aludel.
+diff --git a/mimalloc/src/options.c b/mimalloc/src/options.c
+index fc3cc1c..299a6a5 100644
+--- a/mimalloc/src/options.c
++++ b/mimalloc/src/options.c
+@@ -141,7 +141,7 @@ static mi_option_desc_t options[_mi_option_last] =
+ #else
+   { 1, UNINIT, MI_OPTION(eager_commit_delay) },         // the first N segments per thread are not eagerly committed (but per page in the segment on demand)
+ #endif
+-  { 10,  UNINIT, MI_OPTION_LEGACY(purge_delay,reset_delay) },  // purge delay in milli-seconds
++  { 1,  UNINIT, MI_OPTION_LEGACY(purge_delay,reset_delay) },  // purge delay in milli-seconds
+   { 0,   UNINIT, MI_OPTION(use_numa_nodes) },           // 0 = use available numa nodes, otherwise use at most N nodes.
+   { 0,   UNINIT, MI_OPTION_LEGACY(disallow_os_alloc,limit_os_alloc) },           // 1 = do not use OS memory for allocation (but only reserved arenas)
+   { 100, UNINIT, MI_OPTION(os_tag) },                   // only apple specific for now but might serve more or less related purpose
+@@ -150,7 +150,7 @@ static mi_option_desc_t options[_mi_option_last] =
+   { 10,  UNINIT, MI_OPTION(max_segment_reclaim)},       // max. percentage of the abandoned segments to be reclaimed per try.
+   { 0,   UNINIT, MI_OPTION(destroy_on_exit)},           // release all OS memory on process exit; careful with dangling pointer or after-exit frees!
+   { MI_DEFAULT_ARENA_RESERVE, UNINIT, MI_OPTION(arena_reserve) }, // reserve memory N KiB at a time (=1GiB) (use `option_get_size`)
+-  { 10,  UNINIT, MI_OPTION(arena_purge_mult) },         // purge delay multiplier for arena's
++  { 1,  UNINIT, MI_OPTION(arena_purge_mult) },         // purge delay multiplier for arena's
+   { 1,   UNINIT, MI_OPTION_LEGACY(purge_extend_delay, decommit_extend_delay) },
+   { 0,   UNINIT, MI_OPTION(abandoned_reclaim_on_free) },// reclaim an abandoned segment on a free
+   { MI_DEFAULT_DISALLOW_ARENA_ALLOC,   UNINIT, MI_OPTION(disallow_arena_alloc) }, // 1 = do not use arena's for allocation (except if using specific arena id's)

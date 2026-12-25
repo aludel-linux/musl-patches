@@ -1,0 +1,46 @@
+# mimalloc: no transparent huge pages for its memory, asked for with madvise and not with prctl, which programs
+# started from this one would inherit. With them every small program keeps 2.1 MiB, without them 0.4.
+# From Alpaquita Linux (aports, core/musl-perf 0125), by Alexey Kodanev. Changed: the constant is written out, no kernel header.
+diff --git a/mimalloc/src/options.c b/mimalloc/src/options.c
+index c2b7535..fc3cc1c 100644
+--- a/mimalloc/src/options.c
++++ b/mimalloc/src/options.c
+@@ -189,10 +189,13 @@ void _mi_options_init(void) {
+   mi_max_warning_count = mi_option_get(mi_option_max_warnings);
+   #if MI_GUARDED
+   if (mi_option_get(mi_option_guarded_sample_rate) > 0) {
++    /* Disabled in MI_LIBC_BUILD via madvise(), not prctl() */
++    #ifndef MI_LIBC_BUILD
+     if (mi_option_is_enabled(mi_option_allow_large_os_pages)) {
+       mi_option_disable(mi_option_allow_large_os_pages);
+       _mi_warning_message("option 'allow_large_os_pages' is disabled to allow for guarded objects\n");
+     }
++    #endif
+   }
+   #endif
+   if (mi_option_is_enabled(mi_option_verbose)) { mi_options_print(); }
+diff --git a/mimalloc/src/os.c b/mimalloc/src/os.c
+index 2565ab3..b2cd63c 100644
+--- a/mimalloc/src/os.c
++++ b/mimalloc/src/os.c
+@@ -9,6 +9,10 @@ terms of the MIT license. A copy of the license can be found in the file
+ #include "mimalloc/atomic.h"
+ #include "mimalloc/prim.h"
+ 
++#ifndef MADV_NOHUGEPAGE
++#define MADV_NOHUGEPAGE 15
++#endif
++
+ #define mi_os_stat_increase(stat,amount)      _mi_stat_increase(&_mi_stats_main.stat, amount)
+ #define mi_os_stat_decrease(stat,amount)      _mi_stat_decrease(&_mi_stats_main.stat, amount)
+ #define mi_os_stat_counter_increase(stat,inc) _mi_stat_counter_increase(&_mi_stats_main.stat, inc)
+@@ -349,6 +353,9 @@ void* _mi_os_alloc_aligned(size_t size, size_t alignment, bool commit, bool allo
+ 
+   void* p = mi_os_prim_alloc_aligned(size, alignment, commit, allow_large, memid );
+   if (p == NULL) return NULL;
++  #ifdef MI_LIBC_BUILD
++  madvise(p, size, MADV_NOHUGEPAGE);
++  #endif
+ 
+   mi_assert_internal(memid->mem.os.size >= size);
+   mi_assert_internal(_mi_is_aligned(p,alignment));

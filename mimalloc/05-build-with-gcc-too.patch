@@ -1,0 +1,29 @@
+# musl: ask the compiler for its headers in a way that GCC knows as well as clang; mimalloc: one "static" too many,
+# which GCC refuses. By Aludel.
+diff --git a/Makefile b/Makefile
+index 5b0582b..e776d27 100644
+--- a/Makefile
++++ b/Makefile
+@@ -150,7 +150,7 @@ endif
+ 
+ ifneq (mallocng,$(MALLOC_DIR))
+ $(EXTRA_OBJ): $(GENH) $(IMPH)
+-	$(CC) -I$(srcdir)/mimalloc/include $(CFLAGS_ALL) -std=gnu11 -fPIC -O3 -DNDEBUG -fvisibility=hidden -isystem `$(CC) -print-resource-dir`/include -c -o $(EXTRA_OBJ) $(srcdir)/mimalloc/src/mimalloc.c
++	$(CC) -I$(srcdir)/mimalloc/include $(CFLAGS_ALL) -std=gnu11 -fPIC -O3 -DNDEBUG -fvisibility=hidden -isystem `$(CC) -print-file-name=include` -c -o $(EXTRA_OBJ) $(srcdir)/mimalloc/src/mimalloc.c
+ 	sh $(srcdir)/mimalloc-verify-syms.sh $(EXTRA_OBJ)
+ endif
+ 
+diff --git a/mimalloc/src/os.c b/mimalloc/src/os.c
+index b2cd63c..5084930 100644
+--- a/mimalloc/src/os.c
++++ b/mimalloc/src/os.c
+@@ -743,9 +743,6 @@ static void mi_os_free_huge_os_pages(void* p, size_t size) {
+ Support NUMA aware allocation
+ -----------------------------------------------------------------------------*/
+ 
+-#ifdef MI_LIBC_BUILD
+-static
+-#endif
+ static _Atomic(size_t) mi_numa_node_count; // = 0   // cache the node count
+ 
+ int _mi_os_numa_node_count(void) {

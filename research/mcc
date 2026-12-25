@@ -1,0 +1,9 @@
+#!/bin/bash
+# mcc VARIANT exe|so|obj OUT files... : clang against our own musl
+W=$(dirname "$(readlink -f "$0")"); I=$W/i-$1; k=$2; o=$3; shift 3; R=$(clang -print-resource-dir); G=$(gcc -print-file-name=libgcc.a)
+c=(clang -O2 -fPIC -nostdinc -isystem $I/include -isystem $R/include -isystem $W/kh)
+case $k in
+obj) exec "${c[@]}" -c -o $o "$@";;
+so) exec "${c[@]}" -shared -nostdlib -o $o "$@" -L$I/lib -lc $G;;
+exe) exec "${c[@]}" -nostdlib -no-pie -Wl,-dynamic-linker,$I/lib/libc.so -o $o $I/lib/crt1.o $I/lib/crti.o "$@" -L$I/lib -lc $G $I/lib/crtn.o;;
+esac

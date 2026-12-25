@@ -1,0 +1,85 @@
+# musl's loader: a file that needs libc.so.6 gets libnvcompat.so.0 (with libgcompat) as one more dependency, and that
+# library's functions for locking a mutex, which know glibc's static initializers. In memory only: the file stays as it is,
+# which is what NVIDIA's licence asks for. Only with -DLIBC_NVIDIA_BUILD. By Aludel.
+diff --git a/ldso/dynlink.c b/ldso/dynlink.c
+index c987fd5..db8b30b 100644
+--- a/ldso/dynlink.c
++++ b/ldso/dynlink.c
+@@ -94,6 +94,7 @@ struct dso {
+ 	char bfs_built;
+ 	char runtime_loaded;
+ 	char dynamic_tls;
++	char for_glibc;
+ 	struct dso **deps, *needed_by;
+ 	size_t ndeps_direct;
+ 	size_t next_dep;
+@@ -406,6 +407,18 @@ static int resolve_ifunc_addr(size_t *addr)
+ }
+ #endif
+ 
++#ifdef LIBC_NVIDIA_BUILD
++#define GLIBC_COMPAT "libnvcompat.so.0"
++static const char *glibc_name(const char *name)
++{
++	if (strncmp(name, "pthread_mutex_", 14)) return name;
++	if (!strcmp(name+14, "lock")) return "__nvcompat_mutex_lock";
++	if (!strcmp(name+14, "trylock")) return "__nvcompat_mutex_trylock";
++	if (!strcmp(name+14, "timedlock")) return "__nvcompat_mutex_timedlock";
++	return name;
++}
++#endif
++
+ static void do_relocs(struct dso *dso, size_t *rel, size_t rel_size, size_t stride)
+ {
+ 	unsigned char *base = dso->base;
+@@ -468,6 +481,9 @@ static void do_relocs(struct dso *dso, size_t *rel, size_t rel_size, size_t stri
+ 		if (sym_index) {
+ 			sym = syms + sym_index;
+ 			name = strings + sym->st_name;
++#ifdef LIBC_NVIDIA_BUILD
++			if (dso->for_glibc) name = glibc_name(name);
++#endif
+ 			ctx = type==REL_COPY ? head->syms_next : head;
+ 			def = (sym->st_info>>4) == STB_LOCAL
+ 				? (struct symdef){ .dso = dso, .sym = sym }
+@@ -1156,6 +1172,9 @@ static struct dso *load_library(const char *name, struct dso *needed_by)
+ 		}
+ 	}
+ 	if (!strcmp(name, ldso.name)) is_self = 1;
++#ifdef LIBC_NVIDIA_BUILD
++	if (!strcmp(name, "ld-linux-x86-64.so.2") || !strcmp(name, "ld-linux-aarch64.so.1")) is_self = 1;
++#endif
+ 	if (is_self) {
+ 		if (!ldso.prev) {
+ 			tail->next = &ldso;
+@@ -1383,7 +1402,16 @@ static void load_direct_deps(struct dso *p)
+ 	if (p==head) for (struct dso *q=p->next; q; q=q->next)
+ 		cnt++;
+ 	for (i=0; p->dynv[i]; i+=2)
+-		if (p->dynv[i] == DT_NEEDED) cnt++;
++		if (p->dynv[i] == DT_NEEDED) {
++			cnt++;
++#ifdef LIBC_NVIDIA_BUILD
++			/* Built for glibc: gets the compatibility library as one
++			 * more dependency, and its own names for the functions that
++			 * know glibc's static initializers. The file stays as it is. */
++			if (!p->for_glibc && p!=&ldso && !strcmp(p->strings + p->dynv[i+1], "libc.so.6"))
++				p->for_glibc = 1, cnt++;
++#endif
++		}
+ 	/* Use builtin buffer for apps with no external deps, to
+ 	 * preserve property of no runtime failure paths. */
+ 	p->deps = (p==head && cnt<2) ? builtin_deps :
+@@ -1395,6 +1423,12 @@ static void load_direct_deps(struct dso *p)
+ 	cnt=0;
+ 	if (p==head) for (struct dso *q=p->next; q; q=q->next)
+ 		p->deps[cnt++] = q;
++#ifdef LIBC_NVIDIA_BUILD
++	if (p->for_glibc) {
++		struct dso *dep = load_library(GLIBC_COMPAT, p);
++		if (dep) p->deps[cnt++] = dep;
++	}
++#endif
+ 	for (i=0; p->dynv[i]; i+=2) {
+ 		if (p->dynv[i] != DT_NEEDED) continue;
+ 		struct dso *dep = load_library(p->strings + p->dynv[i+1], p);

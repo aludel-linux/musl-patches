@@ -1,0 +1,6 @@
+#!/bin/bash
+# a compiler for configure scripts: clang against i-ng
+W=$(dirname "$(readlink -f "$0")"); I=$W/i-ng; R=$(clang -print-resource-dir); G=$(gcc -print-file-name=libgcc.a)
+c=(clang -nostdinc -isystem $I/include -isystem $R/include -isystem $W/kh)
+for a; do case $a in -c|-E|-S|-M|-MM) exec "${c[@]}" "$@";; -shared) exec "${c[@]}" -nostdlib "$@" -L$I/lib -lc $G;; esac; done
+exec "${c[@]}" -nostdlib -no-pie -Wl,-dynamic-linker,$I/lib/libc.so $I/lib/crt1.o $I/lib/crti.o "$@" -L$I/lib -lc $G $I/lib/crtn.o
