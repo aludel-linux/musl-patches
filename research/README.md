@@ -1,6 +1,6 @@
 # musl with the unmodified NVIDIA driver: the trial of 2026-12-25
 
-A prototype, for the roadmap entry "An experimental Aludel with musl". Nothing here is part of `alm`.
+A prototype, for an experimental Aludel with musl. Nothing here is part of `alm`.
 
 The patches are finished; they are in `../mimalloc` and `../nvidia`.
 
@@ -29,8 +29,17 @@ the X11 libraries were the host's, built for glibc; a system with musl has its o
 
 `ab.c` THREADS OPERATIONS PASS (time, processor time, peak), `one.c` (a small program), `many.c` (every second block freed),
 `back.c` (is memory given back), `bad.c` and `dup.c` (what a memory error does). jemalloc 5.4.0 was built with `CC=mcl` and
-linked in as `libjemalloc.a`; mimalloc is inside of musl. The table is in ROADMAP.md. Synthetic: a real program spends little
-of its time here.
+linked in as `libjemalloc.a`; mimalloc is inside of musl. Synthetic: a real program spends little
+of its time here. On a busy computer, best of three or five; "ours" is what was chosen at the end of this file:
+
+| | mallocng | mimalloc as at Chimera | **ours** | delay 0 | jemalloc | glibc |
+|---|---|---|---|---|---|---|
+| held after 220 MiB were freed: at once | 3 | 221 | **52** | 3 | 15 | 205 MiB |
+| after 1 s / 3 s of light work | 3 / 3 | 79 / 15 | **21 / 14** | 4 / 4 | 16 / 16 | 205 / 205 MiB |
+| small program | 0.1 | 2.1 | **0.4** | 0.4 | 6.2 | 0.1 MiB |
+| 6 threads that take and free 16 MiB again and again | 1.38 | 0.27 | **0.31** | 1.10 | 0.30 | 0.25 s |
+| 8 threads, small blocks | 0.65 | 0.04 | **0.02** | 0.03 | 0.01 | 0.01 s |
+| freed twice | stops | harmless | **harmless** | harmless | same memory given out twice | stops |
 
 `churn.c` THREADS ROUNDS is the worst case for giving memory back early, `later.c` a program that goes on with a little work.
 `var.sh NAME option=value...` builds musl with other defaults of mimalloc (`THP=1` adds `03-no-huge-pages.patch`, from
